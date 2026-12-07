@@ -195,8 +195,9 @@
                   <button class="seg-btn" data-fx="nightcore">⚡ Nightcore</button>
                   <button class="seg-btn" data-fx="slowed">🌙 Slowed</button>
                   <button class="seg-btn" data-fx="bass">🔊 Bass Boost</button>
+                  <button class="seg-btn" data-fx="saturate">⚡ Saturation forte</button>
                 </div>
-                <span class="option-note">Déforme l'extrait audio en temps réel pour pimenter le blind test.</span>
+                <span class="option-note">Déforme l'extrait audio en temps réel. « Saturation forte » augmente le niveau et ajoute une distorsion marquée.</span>
               </div>
             </div>
           </div>
@@ -223,10 +224,10 @@
                 <span class="time-display" id="time-max">0.2s</span>
               </div>
               <div class="audio-sync-adjustment">
-                <label for="audio-sync-trim">Compensation supplémentaire de l’enceinte</label>
+                <label for="audio-sync-trim">Compensation du retard sur cette sortie audio</label>
                 <input id="audio-sync-trim" type="range" min="0" max="250" step="10" value="0">
                 <output id="audio-sync-trim-value" for="audio-sync-trim">0 ms</output>
-                <small>Augmente si cette sortie reste en retard ; ce réglage est local à cet appareil.</small>
+                <small>Décale l’extrait dans Songless pour cette sortie. Le réglage interne de l’enceinte ne change pas.</small>
               </div>
 
               <p class="shortcut-hint">
@@ -671,6 +672,7 @@
                       <option value="nightcore">⚡ Nightcore (+25% pitch)</option>
                       <option value="slowed">🌙 Slowed + Reverb</option>
                       <option value="bass">🔊 Bass Boost</option>
+                      <option value="saturate">⚡ Saturation forte</option>
                     </select>
                   </label>
                   <label>Règle de victoire
@@ -781,6 +783,9 @@
           <div class="library-header">
             <h2>Gérer votre Bibliothèque Musicale</h2>
             <p class="desktop-library-intro">Glissez-déposez des fichiers audio ci-dessous, ou ajoutez-les directement dans le dossier <code>musiques</code> de votre ordinateur.</p>
+            <button class="ghost-btn open-music-folder" id="open-music-folder-btn" type="button">
+              <i data-lucide="folder-open"></i> Ouvrir le dossier des musiques
+            </button>
             <p class="mobile-library-intro hidden">Ajoutez des fichiers audio depuis le stockage de ce téléphone. Ils restent enregistrés localement sur cet appareil.</p>
             <a class="metadata-review-launch" href="metadata-review.html">
               <span class="metadata-review-launch-mark" aria-hidden="true">↗</span>

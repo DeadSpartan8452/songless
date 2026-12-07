@@ -22,6 +22,19 @@
     return clamp(outputLatencySeconds(context) + manualTrimSeconds(trimMilliseconds), 0, 0.5) * rate;
   }
 
+  function playableContentOffset(context, trimMilliseconds, speed, duration,
+    minimumAudibleSeconds = 0.1) {
+    const length = Math.max(0, Number(duration) || 0);
+    if (!length) return 0;
+    const requested = contentOffsetSeconds(context, trimMilliseconds, speed);
+    return Math.min(requested, Math.max(0, length - minimumAudibleSeconds));
+  }
+
+  function outputTailDelaySeconds(context, trimMilliseconds) {
+    return clamp(Math.max(0.12,
+      outputLatencySeconds(context) + manualTrimSeconds(trimMilliseconds)), 0.12, 0.75);
+  }
+
   function estimatedServerNow(serverAtReceipt, receivedAt, now = Date.now()) {
     const serverTime = Number(serverAtReceipt);
     const localReceipt = Number(receivedAt);
@@ -39,6 +52,8 @@
     outputLatencySeconds,
     manualTrimSeconds,
     contentOffsetSeconds,
+    playableContentOffset,
+    outputTailDelaySeconds,
     estimatedServerNow,
     remainingStartDelay,
   };

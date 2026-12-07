@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const QRCode = require('qrcode');
 
 const T = require('./lib/titles');
@@ -1352,6 +1353,19 @@ async function buildTrack(fileName, meta) {
 }
 
 // Route: Lister les musiques
+app.post('/api/library/open-folder', (req, res) => {
+  if (process.platform !== 'win32' || MOBILE_HOST) {
+    return res.status(501).json({ error: 'Cette action est disponible sur l’application Windows.' });
+  }
+  if (req.songlessRemote) {
+    return res.status(403).json({ error: 'Action réservée à l’ordinateur hôte.' });
+  }
+  execFile('explorer.exe', [MUSIC_DIR], { windowsHide: true }, error => {
+    if (error) return res.status(500).json({ error: 'Impossible d’ouvrir le dossier musical.' });
+    res.json({ ok: true });
+  });
+});
+
 app.get('/api/tracks', async (req, res) => {
   try {
     const audioFiles = listAudioFiles();
@@ -1583,6 +1597,7 @@ app.post('/api/upload', (req, res) => {
         success: true,
         playlist: importedPlaylist,
         playlistWarning: rapport.playlistWarning || '',
+        profileFolderWarnings: rapport.profileFolderWarnings || 0,
         antivirus: scanResult.clean
           ? `${scanResult.engine} : fichier sain` : scanResult.engine,
         archive,
@@ -1642,11 +1657,12 @@ app.post('/api/android/import-folder', async (req, res) => {
     const rapport = await importer.trier(installation.ecrits, {
       nomsOrigine: installation.nomsOrigine,
     });
-    const importedPlaylist=await tagImportedFiles(rapport, ownerSource, 'Dossier importé');
+    const importedPlaylist=await profileImport.tagImportedFiles(rapport, ownerSource, 'Dossier importé');
     res.json({
       success: true,
       playlist: importedPlaylist,
       playlistWarning: rapport.playlistWarning || '',
+      profileFolderWarnings: rapport.profileFolderWarnings || 0,
       antivirus: `${scanResult.engine} : dossier sain`,
       ajoutes: rapport.ajoutes,
       doublons: rapport.doublons,
@@ -2102,7 +2118,7 @@ app.post('/api/download', async (req, res) => {
         limite: allowedLimit,
       });
 
-      const bilan = { ajoutes: [], doublons: [], erreurs: [] };
+      const bilan = { ajoutes: [], doublons: [], erreurs: [], profileFolderWarnings: 0 };
       for (let index = 0; index < selectedEntries.length; index++) {
         const item = selectedEntries[index];
         send('item', {
@@ -2126,6 +2142,8 @@ app.post('/api/download', async (req, res) => {
             send('item', { index: index + 1, total: selectedEntries.length,
               titre: entry.title || item.title, etat: 'doublon' });
           } else {
+            const assigned = await profileImport.assignDownloadedFile(entry.fileName, ownerSource);
+            if (assigned.warning) bilan.profileFolderWarnings++;
             bilan.ajoutes.push({ titre: entry.title, artiste: entry.artist, genre: entry.genre,
               id: entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null });
             send('item', { index: index + 1, total: selectedEntries.length,
@@ -2139,7 +2157,7 @@ app.post('/api/download', async (req, res) => {
       }
 
       let importedPlaylist=null,playlistWarning='';
-      try{importedPlaylist=createOwnedImportPlaylist(ownerSource,bilan.ajoutes.map(item=>item.id),'Compilation téléchargée');}
+      try{importedPlaylist=profileImport.createOwnedImportPlaylist(ownerSource,bilan.ajoutes.map(item=>item.id),'Compilation téléchargée');}
       catch(error){playlistWarning=error.message;}
       send('done', {
         ...bilan,
@@ -2159,6 +2177,17 @@ app.post('/api/download', async (req, res) => {
       prefetchedInfo: media ? media.info : null,
       onLog: (message) => send('progress', { message }),
     });
+    const assigned = await profileImport.assignDownloadedFile(entry.fileName, ownerSource);
+    if (assigned.warning) entry.profileFolderWarning = assigned.warning;
+    try {
+      entry.profilePlaylist = profileImport.createOwnedImportPlaylist(
+        ownerSource,
+        [entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null],
+        'Téléchargements',
+      );
+    } catch (error) {
+      entry.profilePlaylistWarning = error.message;
+    }
     send('done', { track: {
       ...entry,
       id: entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null,
@@ -2206,7 +2235,7 @@ app.post('/api/download/playlist', async (req, res) => {
     });
 
     send('list', { titre, total: entrees.length, tronquee });
-    const bilan = { ajoutes: [], doublons: [], erreurs: [] };
+    const bilan = { ajoutes: [], doublons: [], erreurs: [], profileFolderWarnings: 0 };
 
     for (let i = 0; i < entrees.length; i++) {
       if (abandonne) break;
@@ -2224,6 +2253,8 @@ app.post('/api/download/playlist', async (req, res) => {
           bilan.doublons.push({ titre: entry.title || item.title });
           send('item', { index: i + 1, total: entrees.length, titre: entry.title || item.title, etat: 'doublon' });
         } else {
+          const assigned = await profileImport.assignDownloadedFile(entry.fileName, ownerSource);
+          if (assigned.warning) bilan.profileFolderWarnings++;
           bilan.ajoutes.push({ titre: entry.title, artiste: entry.artist, genre: entry.genre,
             id: entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null });
           send('item', { index: i + 1, total: entrees.length, titre: entry.title, etat: 'ajoute', genre: entry.genre });
@@ -2236,7 +2267,7 @@ app.post('/api/download/playlist', async (req, res) => {
 
     let importedPlaylist=null,playlistWarning='';
     if(ownerSource){
-      try{importedPlaylist=createOwnedImportPlaylist(ownerSource,bilan.ajoutes.map(item=>item.id),'Playlist YouTube');}
+      try{importedPlaylist=profileImport.createOwnedImportPlaylist(ownerSource,bilan.ajoutes.map(item=>item.id),'Playlist YouTube');}
       catch(error){playlistWarning=error.message;}
     }
     send('done', { ...bilan, interrompu: abandonne, tronquee,

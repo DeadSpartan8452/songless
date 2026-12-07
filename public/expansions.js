@@ -1569,6 +1569,9 @@
     partyAutoRevealRound = round;
     try {
       const highlightOffset = await partyHighlightOffset(round);
+      const drainDelay = typeof window.songlessAudioTailDelayMs === 'function'
+        ? window.songlessAudioTailDelayMs() : 120;
+      await new Promise(resolve => setTimeout(resolve, drainDelay));
       if (!partyState || partyState.status !== 'round' || partyState.round !== round) return;
       await partyCommand('reveal', {
         track: {

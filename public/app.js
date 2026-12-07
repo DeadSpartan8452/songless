@@ -2,6 +2,10 @@
 let tracks = [];
 let currentTrack = null;
 let currentAttempt = 0;
+let skipTransitionPending = false;
+let skipTransitionTimer = null;
+let attemptTransitionPending = false;
+let attemptTransitionTimer = null;
 let attempts = [];
 
 // Durées des six essais, en secondes. Réglables (voir RÉGLAGES) : ce tableau
@@ -312,6 +316,7 @@ let fxNodes = {
   shaper: null,
   filter: null,
   gain: null,
+  compressor: null,
 };
 
 function fxSpeedMultiplier() {
@@ -335,6 +340,7 @@ function connectAudioChain() {
     if (fxNodes.shaper) fxNodes.shaper.disconnect();
     if (fxNodes.filter) fxNodes.filter.disconnect();
     if (fxNodes.gain) fxNodes.gain.disconnect();
+    if (fxNodes.compressor) fxNodes.compressor.disconnect();
   } catch (_) {}
 
   const isGameFinished = !resultCard.classList.contains('hidden');
@@ -385,6 +391,32 @@ function connectAudioChain() {
     sourceNode.connect(filter);
     fxNodes.filter = filter;
     currentOut = filter;
+  } else if (fx === 'saturate') {
+    const gain = audioContext.createGain();
+    gain.gain.value = 2.4;
+    const shaper = audioContext.createWaveShaper();
+    const curve = new Float32Array(4096);
+    const drive = 4.5;
+    const normalization = Math.tanh(drive);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i * 2) / (curve.length - 1) - 1;
+      curve[i] = Math.tanh(x * drive) / normalization;
+    }
+    shaper.curve = curve;
+    shaper.oversample = '4x';
+    const compressor = audioContext.createDynamicsCompressor();
+    compressor.threshold.value = -12;
+    compressor.knee.value = 8;
+    compressor.ratio.value = 8;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.15;
+    sourceNode.connect(gain);
+    gain.connect(shaper);
+    shaper.connect(compressor);
+    fxNodes.gain = gain;
+    fxNodes.shaper = shaper;
+    fxNodes.compressor = compressor;
+    currentOut = compressor;
   } else if (fx === 'slowed') {
     const filter = audioContext.createBiquadFilter();
     filter.type = 'lowpass';
@@ -426,6 +458,14 @@ function audioSyncTrimValue() {
   try { return window.localStorage.getItem('songless-audio-sync-trim-ms') || '0'; }
   catch (_) { return '0'; }
 }
+
+function audioOutputTailDelayMs() {
+  if (!audioContext || !window.SonglessAudioSync) return 120;
+  return Math.round(window.SonglessAudioSync.outputTailDelaySeconds(
+    audioContext, audioSyncTrimValue()
+  ) * 1000);
+}
+window.songlessAudioTailDelayMs = audioOutputTailDelayMs;
 
 function initAudioSyncControl() {
   const slider = document.getElementById('audio-sync-trim');
@@ -583,8 +623,9 @@ function playAudio(syncPlayback = null) {
     const elapsed = syncPlayback ? Math.max(0, Number(syncPlayback.elapsed) || 0) : 0;
     const offset = syncPlayback ? Number(syncPlayback.offset) || 0 : currentTrackOffset;
     if (syncPlayback && window.SonglessAudioSync) {
-      syncSourceCorrection = window.SonglessAudioSync.contentOffsetSeconds(
-        audioContext, audioSyncTrimValue(), vitesse
+      syncSourceCorrection = window.SonglessAudioSync.playableContentOffset(
+        audioContext, audioSyncTrimValue(), vitesse,
+        Number(syncPlayback.duration) || 0
       );
     }
     audio.currentTime = Math.max(offset, offset + elapsed + syncSourceCorrection);
@@ -640,7 +681,7 @@ function playAudio(syncPlayback = null) {
       playTimeout = setTimeout(() => {
         pauseAudio();
         updatePlayerUI(0, maxPlayDuration);
-      }, (remainingDuration / vitesse) * 1000);
+      }, (remainingDuration / vitesse) * 1000 + audioOutputTailDelayMs());
     })
     .catch(err => {
       // Déplacer le curseur pendant la lecture interrompt la promesse play() :
@@ -1290,6 +1331,13 @@ function initGameEvents() {
  *                               (true accepté pour compatibilité = +1)
  */
 function startNewGame(step = 0) {
+  if (skipTransitionTimer) clearTimeout(skipTransitionTimer);
+  if (attemptTransitionTimer) clearTimeout(attemptTransitionTimer);
+  skipTransitionTimer = null;
+  attemptTransitionTimer = null;
+  skipTransitionPending = false;
+  attemptTransitionPending = false;
+  if (skipBtn) skipBtn.disabled = false;
   if (tracks.length === 0) {
     showToast("Ajoutez des musiques dans la bibliothèque pour commencer à jouer !", 'warn');
     return;
@@ -1799,7 +1847,18 @@ function validerSuggestion(item) {
 }
 
 function handleSkip() {
-  registerAttempt('skipped', 'Passé ↷');
+  if (skipTransitionPending) return;
+  skipTransitionPending = true;
+  pauseAudio();
+  if (skipBtn) skipBtn.disabled = true;
+  playerStatusText.classList.remove('hidden');
+  playerStatusText.innerText = 'Fin de lecture…';
+  skipTransitionTimer = setTimeout(() => {
+    skipTransitionTimer = null;
+    skipTransitionPending = false;
+    if (skipBtn) skipBtn.disabled = false;
+    registerAttempt('skipped', 'Passé ↷', true);
+  }, audioOutputTailDelayMs());
 }
 
 function submitTrackGuess(track) {
@@ -1875,7 +1934,21 @@ function handleSubmitGuess() {
   }
 }
 
-function registerAttempt(type, text) {
+function registerAttempt(type, text, tailDrained = false) {
+  if (!tailDrained) {
+    if (attemptTransitionPending) return;
+    attemptTransitionPending = true;
+    pauseAudio();
+    const trackId = currentTrack && currentTrack.id;
+    const attempt = currentAttempt;
+    attemptTransitionTimer = setTimeout(() => {
+      attemptTransitionTimer = null;
+      attemptTransitionPending = false;
+      if (!currentTrack || currentTrack.id !== trackId || currentAttempt !== attempt) return;
+      registerAttempt(type, text, true);
+    }, audioOutputTailDelayMs());
+    return;
+  }
   pauseAudio();
   
   const currentRow = document.querySelector(`.attempt-row[data-index="${currentAttempt}"]`);
@@ -2049,6 +2122,22 @@ function triggerWinAnimation() {
 // BIBLIOTHÈQUE / UPLOAD
 // ==========================================
 function initLibraryEvents() {
+  const openMusicFolderBtn = document.getElementById('open-music-folder-btn');
+  if (openMusicFolderBtn) {
+    openMusicFolderBtn.addEventListener('click', async () => {
+      openMusicFolderBtn.disabled = true;
+      try {
+        const response = await fetch('/api/library/open-folder', { method: 'POST' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Ouverture du dossier impossible.');
+      } catch (error) {
+        showToast(error.message, 'error');
+      } finally {
+        openMusicFolderBtn.disabled = false;
+      }
+    });
+  }
+
   // Clic sur Dropzone déclenche l'input file
   dropzone.addEventListener('click', () => {
     fileInput.click();
@@ -3256,6 +3345,7 @@ function afficherRapportImport(rapport) {
     lignes.push(`<div class="report-line ok">Playlist Songless créée pour ${escapeHtml(rapport.playlist.ownerProfileName)} : ${escapeHtml(rapport.playlist.nom)}</div>`);
   }
   if (rapport.playlistWarning) lignes.push(`<div class="report-line warn">Playlist Songless non créée : ${escapeHtml(rapport.playlistWarning)}</div>`);
+  if (rapport.profileFolderWarnings) lignes.push(`<div class="report-line warn">${rapport.profileFolderWarnings} fichier(s) non relié(s) au dossier du profil ; les originaux sont conservés.</div>`);
   zone.innerHTML = lignes.join('');
   zone.classList.remove('hidden');
 
@@ -3889,6 +3979,7 @@ function initOptionsEvents() {
         nightcore: 'Effet Nightcore survolté activé.',
         slowed: 'Effet Slowed + Reverb activé.',
         bass: 'Effet Bass Boost activé.',
+        saturate: 'Saturation forte activée : son plus dense et volontairement distordu.',
       };
       showToast(labels[reglages.fx] || 'Filtre audio appliqué.');
     });
@@ -5281,6 +5372,7 @@ function handleDownloadEvent(block) {
       const errors = (data.erreurs || []).length;
       if (data.playlist) logDownload(`Playlist Songless créée pour ${data.playlist.ownerProfileName} : ${data.playlist.nom}.`, 'ok');
       if (data.playlistWarning) logDownload(`Playlist Songless non créée : ${data.playlistWarning}`, 'warn');
+      if (data.profileFolderWarnings) logDownload(`${data.profileFolderWarnings} fichier(s) non relié(s) au dossier du profil ; les originaux sont conservés.`, 'warn');
       logDownload(`Terminé : ${added} ajouté${added > 1 ? 's' : ''}, ${duplicates} déjà présent${duplicates > 1 ? 's' : ''}, ${errors} en échec.`, added ? 'ok' : '');
       showToast(added ? `${added} morceau${added > 1 ? 'x' : ''} ajouté${added > 1 ? 's' : ''}.` : 'Aucun nouveau morceau ajouté.', added ? 'ok' : 'info');
       downloadQuery.value = '';
@@ -5288,6 +5380,13 @@ function handleDownloadEvent(block) {
       return;
     }
     const t = data.track || {};
+    if (t.profilePlaylist) {
+      logDownload(`Ajouté à la playlist du profil : ${t.profilePlaylist.nom}.`, 'ok');
+    }
+    if (t.profilePlaylistWarning) {
+      logDownload(`Playlist du profil non créée : ${t.profilePlaylistWarning}`, 'warn');
+    }
+    if (t.profileFolderWarning) logDownload(t.profileFolderWarning, 'warn');
     if (t.alreadyPresent) {
       logDownload('Ce morceau est déjà dans la bibliothèque.', 'ok');
     } else {
@@ -5447,6 +5546,7 @@ function traiterEvenementPlaylist(bloc) {
       a ? 'ok' : '');
     if(data.playlist)journalPlaylist(`Playlist Songless créée pour ${data.playlist.ownerProfileName} : ${data.playlist.nom}.`,'ok');
     if(data.playlistWarning)journalPlaylist(`Playlist Songless non créée : ${data.playlistWarning}`,'ko');
+    if(data.profileFolderWarnings)journalPlaylist(`${data.profileFolderWarnings} fichier(s) non relié(s) au dossier du profil ; les originaux sont conservés.`,'ko');
     showToast(a ? `${a} morceau${a > 1 ? 'x' : ''} ajouté${a > 1 ? 's' : ''}.` : 'Rien de nouveau dans cette playlist.',
       a ? 'ok' : 'info');
     loadLibrary();

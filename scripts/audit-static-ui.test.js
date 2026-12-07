@@ -134,7 +134,8 @@ test('le lecteur audio demande le chemin Web Audio à faible latence', () => {
   assert.match(controllerHtml, /id="controller-audio-sync-trim"/);
   assert.match(controller, /remainingStartDelay\(/);
   assert.match(controller, /audioClockAnchor/);
-  assert.match(controller, /contentOffsetSeconds\(/);
+  assert.match(controller, /playableContentOffset\(/);
+  assert.match(controller, /outputTailDelaySeconds\(/);
 });
 
 test('les playlists existantes peuvent recevoir un propriétaire depuis leur éditeur', () => {

@@ -606,6 +606,10 @@
       : serverAtReceipt + (Date.now() - receivedAt);
     const elapsedMusic = () => Math.max(0,
       (estimatedServerNow() - Number(playback.startedAt)) / 1000 * Number(playback.speed || 1));
+    const outputTailMs = window.SonglessAudioSync
+      ? window.SonglessAudioSync.outputTailDelaySeconds(
+        reverseAudioContext, readText('songless-audio-sync-trim-ms')
+      ) * 1000 : 120;
     const delay = window.SonglessAudioSync
       ? window.SonglessAudioSync.remainingStartDelay(
         Number(playback.startedAt), serverAtReceipt, receivedAt
@@ -652,8 +656,9 @@
 
       const elapsed = isFirstPlay ? elapsedMusic() : 0;
       const correction = window.SonglessAudioSync
-        ? window.SonglessAudioSync.contentOffsetSeconds(
-          reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed
+        ? window.SonglessAudioSync.playableContentOffset(
+          reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed,
+          fullDuration
         ) : 0;
       const remaining = fullDuration - elapsed - correction;
       if (remaining <= 0 && isFirstPlay) {
@@ -687,7 +692,7 @@
               ? 'Passage connu terminé.'
               : 'Extrait terminé. En attente de la révélation.');
           }
-        }, (playable / speed) * 1000);
+        }, (playable / speed) * 1000 + outputTailMs);
       }).catch(() => {
         byId('audio-sync-status').innerText = '🔇 Touche « Règles » pour autoriser le son.';
       });
@@ -708,8 +713,9 @@
         const speed = Number(playback.speed) || 1;
         const elapsed = isFirstPlay ? elapsedMusic() : 0;
         const correction = window.SonglessAudioSync
-          ? window.SonglessAudioSync.contentOffsetSeconds(
-            reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed
+          ? window.SonglessAudioSync.playableContentOffset(
+            reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed,
+            fullDuration
           ) : 0;
         const remaining = fullDuration - elapsed - correction;
 
@@ -745,7 +751,7 @@
               ? 'Passage connu terminé.'
               : 'Extrait terminé. En attente de la révélation.');
           }
-        }, (playable / speed) * 1000);
+        }, (playable / speed) * 1000 + outputTailMs);
       };
       clearTimeout(audioStartTimer);
       audioStartTimer = setTimeout(() => startReverse(true), wait);
