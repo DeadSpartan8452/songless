@@ -616,19 +616,12 @@ function playAudio(syncPlayback = null) {
   audio.mozPreservesPitch = false;
   audio.webkitPreservesPitch = false;
 
-  let syncSourceCorrection = 0;
   if (!isGameFinished) {
     // Une manche normale repart du début. En multijoueur synchronisé, on se
     // replace dans l'unique écoute en retirant les éventuelles pauses buzzer.
     const elapsed = syncPlayback ? Math.max(0, Number(syncPlayback.elapsed) || 0) : 0;
     const offset = syncPlayback ? Number(syncPlayback.offset) || 0 : currentTrackOffset;
-    if (syncPlayback && window.SonglessAudioSync) {
-      syncSourceCorrection = window.SonglessAudioSync.playableContentOffset(
-        audioContext, audioSyncTrimValue(), vitesse,
-        Number(syncPlayback.duration) || 0
-      );
-    }
-    audio.currentTime = Math.max(offset, offset + elapsed + syncSourceCorrection);
+    audio.currentTime = Math.max(offset, offset + elapsed);
   } else if (victoryAutoPlay) {
     // Première lecture après révélation : on démarre au point de l'extrait
     audio.currentTime = currentTrackOffset;
@@ -663,8 +656,7 @@ function playAudio(syncPlayback = null) {
         : durations[currentAttempt];
       const initialElapsed = syncPlayback
         ? Math.min(maxPlayDuration, Math.max(0, Number(syncPlayback.elapsed) || 0)) : 0;
-      const remainingDuration = Math.max(0,
-        maxPlayDuration - initialElapsed - syncSourceCorrection);
+      const remainingDuration = Math.max(0, maxPlayDuration - initialElapsed);
       if (remainingDuration <= 0) {
         pauseAudio();
         updatePlayerUI(maxPlayDuration, maxPlayDuration);

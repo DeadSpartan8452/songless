@@ -50,11 +50,24 @@ try {
     ));
     assert.strictEqual(manifest.profileId, origin.profileId);
 
+    const untouchedName = 'already-existing.mp3';
+    fs.writeFileSync(path.join(musicDir, untouchedName), Buffer.from('synthetic existing bytes'));
+    return profileImport.assignNewDownloadedFile({
+      fileName: untouchedName, alreadyPresent: true,
+    }, { id: 'profile:other-profile', profileId: 'other-profile',
+      label: 'Other Profile', kind: 'profile' }).then(duplicateResult => {
+      assert.strictEqual(duplicateResult.skipped, true);
+      assert.strictEqual(store.load(true).tracks[untouchedName], undefined);
+      assert.strictEqual(fs.existsSync(path.join(musicDir, 'Profils', 'other-profile', untouchedName)), false);
+    }).then(() => {
+
     const trackId = Buffer.from(fileName).toString('base64url');
     const playlist = profileImport.createOwnedImportPlaylist(origin, [trackId], 'Test synthétique');
     assert.strictEqual(playlist.ownerProfileId, origin.profileId);
     assert.strictEqual(playerStore.playlistById(playlist.id).trackIds[0], trackId);
     console.log('OK  import lié aux métadonnées, au tag ID3, au dossier et à la playlist du profil');
+    console.log('OK  un téléchargement déjà présent ne change pas de profil');
+    });
   }).catch(error => {
     console.error(error);
     process.exitCode = 1;

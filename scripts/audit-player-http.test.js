@@ -64,7 +64,9 @@ async function main() {
     },
   };
   for (const fileName of Object.keys(metadataTracks)) {
-    fs.writeFileSync(path.join(musicDir, fileName), Buffer.from([0]));
+    const bytes = fileName === 'alpha-one.mp3' || fileName === 'alpha-copy.mp3'
+      ? 'same synthetic alpha audio' : `synthetic:${fileName}`;
+    fs.writeFileSync(path.join(musicDir, fileName), Buffer.from(bytes));
   }
   fs.writeFileSync(metadataFile, JSON.stringify({ version: 1, tracks: metadataTracks }), 'utf8');
   fs.writeFileSync(dataFile, JSON.stringify({
@@ -398,6 +400,25 @@ async function main() {
     assert.strictEqual((await request(`/api/library/duplicates/decision/${distinct.body.key}`, {
       method: 'DELETE',
     })).status, 200);
+    const confirmedDuplicate = await request('/api/library/duplicates/decision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        files: duplicates.body.comparisons[0].files,
+        decision: 'duplicate',
+        keepFile: duplicates.body.comparisons[0].files[0],
+        reason: 'Confirmé par le joueur ; fichiers conservés',
+      }),
+    });
+    assert.strictEqual(confirmedDuplicate.status, 201);
+    assert.strictEqual(confirmedDuplicate.body.keepFile, duplicates.body.comparisons[0].files[0]);
+    assert.strictEqual((await request('/api/library/duplicates')).body.total, 0);
+    assert.strictEqual(fs.existsSync(path.join(musicDir, duplicates.body.comparisons[0].files[0])), true);
+    assert.strictEqual(fs.existsSync(path.join(musicDir, duplicates.body.comparisons[0].files[1])), true);
+    assert.strictEqual((await request(`/api/library/duplicates/decision/${confirmedDuplicate.body.key}`, {
+      method: 'DELETE',
+    })).status, 200);
+    assert.strictEqual((await request('/api/library/duplicates')).body.total, 1);
     ok('la comparaison distingue les octets identiques et mémorise les faux positifs');
 
     const exported = await request('/api/player/export');

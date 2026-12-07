@@ -62,6 +62,15 @@ try {
   });
   assert.deepStrictEqual(distinct.files, ['copie-a.mp3', 'copie-b.mp3']);
   assert.strictEqual(store.duplicateDecisions()[0].reason, 'Versions voulues');
+  const confirmed = store.recordDuplicateDecision({
+    files: ['copie-b.mp3', 'copie-a.mp3'], decision: 'duplicate',
+    keepFile: 'copie-a.mp3', reason: 'Confirmé par le joueur',
+  });
+  assert.strictEqual(confirmed.keepFile, 'copie-a.mp3');
+  assert.strictEqual(store.duplicateDecisions()[0].decision, 'duplicate');
+  assert.throws(() => store.recordDuplicateDecision({
+    files: ['copie-a.mp3', 'copie-b.mp3'], decision: 'duplicate', keepFile: 'absent.mp3',
+  }), /invalide/);
   assert.throws(() => store.recordDuplicateDecision({
     files: ['seul.mp3'], decision: 'distinct',
   }), /invalide/);

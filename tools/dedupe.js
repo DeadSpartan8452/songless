@@ -6,15 +6,14 @@
  * même morceau (téléchargé deux fois, ou déjà présent sous un autre nom).
  *
  *   node tools/dedupe.js            liste les doublons probables
- *   node tools/dedupe.js --apply    supprime le moins bon de chaque paire
+ *   node tools/dedupe.js --apply    désactivé : décision dans Songless
  *
- * En cas de doublon on garde le fichier le plus ancien (celui que tu avais
- * déjà) et on lui transfère le titre affiché du plus récent s'il est meilleur.
+ * Cet outil ne supprime plus de fichier. Chaque décision doit être confirmée
+ * dans l'écran de comparaison de Songless.
  */
 
 const fs = require('fs');
 const path = require('path');
-const T = require('../lib/titles');
 const store = require('../lib/store');
 const dupes = require('../lib/dupes');
 
@@ -28,6 +27,11 @@ const signature = dupes.signature;
 const sameTrack = dupes.memeMorceau;
 
 function main() {
+  if (APPLY) {
+    console.error('Suppression automatique désactivée. Examine les paires dans Songless.');
+    process.exitCode = 2;
+    return;
+  }
   const tracks = store.load(true).tracks;
   const files = Object.keys(tracks).filter((f) => fs.existsSync(path.join(MUSIC_DIR, f)));
 
@@ -61,46 +65,11 @@ function main() {
 
   console.log(`${pairs.length} doublon(s) :\n`);
   for (const { keep, drop } of pairs) {
-    console.log(`  garder   ${keep}`);
-    console.log(`  retirer  ${drop}\n`);
+    console.log(`  comparer : ${keep}`);
+    console.log(`  avec     : ${drop}\n`);
   }
 
-  if (!APPLY) {
-    console.log('Relance avec --apply pour supprimer les fichiers en trop.');
-    return;
-  }
-
-  for (const { keep, drop } of pairs) {
-    const kept = tracks[keep] || {};
-    const dropped = tracks[drop] || {};
-
-    // Le doublon a parfois un meilleur titre (nom connu) : on le récupère.
-    const patch = {};
-    if (dropped.reviewed || (dropped.originalTitle && !kept.originalTitle)) {
-      if (dropped.title) patch.title = dropped.title;
-      if (dropped.originalTitle) patch.originalTitle = dropped.originalTitle;
-      if (dropped.artist && !kept.artist) patch.artist = dropped.artist;
-      if (dropped.genre && dropped.genre !== 'Autre') patch.genre = dropped.genre;
-      patch.aliases = T.buildAliases(
-        patch.title || kept.title,
-        patch.originalTitle || kept.originalTitle,
-        kept.aliases || [],
-        dropped.aliases || [],
-      );
-      patch.needsReview = false;
-      patch.reviewed = true;
-      store.set(keep, patch);
-      console.log(`↳ ${keep}`);
-      console.log(`   titre repris : ${patch.title || kept.title}`);
-    }
-
-    dupes.mettreAuRebut(drop);
-    store.remove(drop);
-    console.log(`✗ écarté : ${drop}\n`);
-  }
-
-  console.log(`${pairs.length} doublon(s) traité(s).`);
-  console.log(`Les fichiers écartés sont dans ${dupes.CORBEILLE} — à vider quand tu es sûr.`);
+  console.log('Aucun fichier ni fiche n’a été modifié. Confirme les paires dans Songless.');
 }
 
 main();

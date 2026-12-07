@@ -2177,16 +2177,18 @@ app.post('/api/download', async (req, res) => {
       prefetchedInfo: media ? media.info : null,
       onLog: (message) => send('progress', { message }),
     });
-    const assigned = await profileImport.assignDownloadedFile(entry.fileName, ownerSource);
+    const assigned = await profileImport.assignNewDownloadedFile(entry, ownerSource);
     if (assigned.warning) entry.profileFolderWarning = assigned.warning;
-    try {
-      entry.profilePlaylist = profileImport.createOwnedImportPlaylist(
-        ownerSource,
-        [entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null],
-        'Téléchargements',
-      );
-    } catch (error) {
-      entry.profilePlaylistWarning = error.message;
+    if (!assigned.skipped) {
+      try {
+        entry.profilePlaylist = profileImport.createOwnedImportPlaylist(
+          ownerSource,
+          [entry.fileName ? Buffer.from(entry.fileName).toString('base64url') : null],
+          'Téléchargements',
+        );
+      } catch (error) {
+        entry.profilePlaylistWarning = error.message;
+      }
     }
     send('done', { track: {
       ...entry,
@@ -2300,21 +2302,6 @@ app.get('/api/library/duplicates', async (_req, res) => {
       dismissed.map(item => item.key),
       200
     );
-    const hashes = new Map();
-    for (const comparison of comparisons) {
-      const [left, right] = comparison.tracks;
-      if (!left.size || left.size !== right.size) continue;
-      for (const track of [left, right]) {
-        if (!hashes.has(track.fileName)) {
-          hashes.set(track.fileName, await sha256File(path.join(MUSIC_DIR, track.fileName)));
-        }
-      }
-      if (hashes.get(left.fileName) === hashes.get(right.fileName)) {
-        comparison.exactFile = true;
-        comparison.confidence = 'exact';
-        comparison.reason = 'Les deux fichiers ont exactement les mêmes octets.';
-      }
-    }
     res.set('Cache-Control', 'no-store');
     res.json({
       totalTracks: tracks.length,

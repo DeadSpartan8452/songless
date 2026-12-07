@@ -79,6 +79,12 @@
           <button class="ghost-btn accent" data-duplicate-distinct="${safe(comparison.key)}">
             Conserver les deux · versions distinctes
           </button>
+          <button class="ghost-btn small" data-duplicate-keep="${safe(comparison.key)}" data-keep-file="${safe(comparison.tracks[0].fileName)}">
+            Confirmer le doublon · garder A en référence
+          </button>
+          <button class="ghost-btn small" data-duplicate-keep="${safe(comparison.key)}" data-keep-file="${safe(comparison.tracks[1].fileName)}">
+            Confirmer le doublon · garder B en référence
+          </button>
         </div>
       </section>`).join('');
     if (window.dessinerIcones) window.dessinerIcones();
@@ -89,10 +95,12 @@
     zone.classList.toggle('hidden');
     if (zone.classList.contains('hidden')) return;
     zone.innerHTML = decisions.length ? `
-      <h4>Paires volontairement conservées</h4>
+      <h4>Décisions enregistrées</h4>
       ${decisions.map(decision => `
         <div class="duplicate-decision-row">
-          <span>${decision.files.map(safe).join(' ↔ ')}</span>
+          <span>${decision.decision === 'duplicate'
+    ? `Doublon confirmé · référence : ${safe(decision.keepFile)}`
+    : 'Versions distinctes'}<br>${decision.files.map(safe).join(' ↔ ')}</span>
           <button class="ghost-btn small" data-duplicate-restore="${safe(decision.key)}">Réexaminer</button>
         </div>`).join('')}`
       : '<p class="duplicate-empty">Aucune décision enregistrée.</p>';
@@ -125,7 +133,7 @@
     }
   }
 
-  async function markDistinct(key) {
+  async function recordDecision(key, decisionType, keepFile = '') {
     const comparison = comparisons.find(item => item.key === key);
     if (!comparison) return;
     try {
@@ -134,8 +142,11 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           files: comparison.files,
-          decision: 'distinct',
-          reason: 'Versions distinctes confirmées manuellement',
+          decision: decisionType,
+          keepFile,
+          reason: decisionType === 'duplicate'
+            ? 'Doublon confirmé manuellement ; fichiers conservés.'
+            : 'Versions distinctes confirmées manuellement',
         }),
       });
       const decision = await response.json();
@@ -143,7 +154,12 @@
       decisions.push(decision);
       comparisons = comparisons.filter(item => item.key !== key);
       render();
-      if (window.showToast) window.showToast('Les deux versions seront conservées.', 'ok');
+      if (window.showToast) window.showToast(
+        decisionType === 'duplicate'
+          ? 'Doublon confirmé. Les deux fichiers restent conservés.'
+          : 'Les deux versions sont marquées comme distinctes.',
+        'ok',
+      );
     } catch (error) {
       if (window.showToast) window.showToast(error.message, 'error');
     }
@@ -183,7 +199,10 @@
     byId('duplicate-review-card').addEventListener('click', event => {
       const target = event.target.closest('button');
       if (!target) return;
-      if (target.dataset.duplicateDistinct) markDistinct(target.dataset.duplicateDistinct);
+      if (target.dataset.duplicateDistinct) recordDecision(target.dataset.duplicateDistinct, 'distinct');
+      if (target.dataset.duplicateKeep) {
+        recordDecision(target.dataset.duplicateKeep, 'duplicate', target.dataset.keepFile);
+      }
       if (target.dataset.duplicateRestore) restoreDecision(target.dataset.duplicateRestore);
       if (target.dataset.duplicateFind) findTrack(target.dataset.duplicateFind);
       if (target.dataset.duplicatePlay) {

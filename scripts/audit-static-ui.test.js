@@ -134,7 +134,8 @@ test('le lecteur audio demande le chemin Web Audio à faible latence', () => {
   assert.match(controllerHtml, /id="controller-audio-sync-trim"/);
   assert.match(controller, /remainingStartDelay\(/);
   assert.match(controller, /audioClockAnchor/);
-  assert.match(controller, /playableContentOffset\(/);
+  assert.doesNotMatch(controller, /playableContentOffset\(/);
+  assert.doesNotMatch(app, /playableContentOffset\(/);
   assert.match(controller, /outputTailDelaySeconds\(/);
 });
 
@@ -355,8 +356,11 @@ test('le comparateur de doublons reste manuel, réversible et sans suppression',
   }
   assert.match(comparison, /Conserver les deux · versions distinctes/);
   assert.match(comparison, /data-duplicate-restore/);
+  assert.match(comparison, /data-duplicate-keep/);
+  assert.match(comparison, /Les deux fichiers restent conservés/);
   assert.match(comparison, /\/api\/library\/duplicates\/decision/);
   assert.doesNotMatch(comparison, /fetch\(`?\/api\/tracks\/[^\n]+DELETE|Supprimer le fichier/);
+  assert.match(index, /ne change pas les réglages/);
 });
 
 test('le mode Confiance reste pilotable sur PC, contrôleur et TV', () => {

@@ -1,6 +1,12 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const musicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'songless-duplicate-review-'));
+process.env.SONGLESS_MUSIC_DIR = musicDir;
+process.on('exit', () => fs.rmSync(musicDir, { recursive: true, force: true }));
 const comparisons = require('../lib/duplicate-comparison');
 
 let passed = 0;
@@ -34,6 +40,35 @@ assert.deepStrictEqual(found[0].tracks.map(track => track.id), ['a', 'b']);
 assert.strictEqual(found[0].confidence, 'high');
 assert.match(found[0].reason, /titre.*artiste/i);
 ok('une paire probable est expliquée sans rapprocher un autre artiste ou une version live');
+
+const fuzzy = comparisons.findComparisons([
+  { id: 'f1', fileName: 'one.mp3', title: 'The Final Promise', artist: 'DAGames', duration: 200, size: 900 },
+  { id: 'f2', fileName: 'two.mp3', title: 'Final Promise', artist: 'DAGames', duration: 202, size: 901 },
+]);
+assert.strictEqual(fuzzy.length, 1);
+assert.strictEqual(fuzzy[0].confidence, 'medium');
+assert.match(fuzzy[0].reason, /ressemblant/i);
+ok('une différence de titre plus large devient une proposition expliquée');
+
+const swapped = comparisons.findComparisons([
+  { id: 's1', fileName: 'swap-a.mp3', title: 'DAGames', artist: 'The Final Promise', duration: 200, size: 800 },
+  { id: 's2', fileName: 'swap-b.mp3', title: 'The Final Promise', artist: 'DAGames', duration: 201, size: 801 },
+]);
+assert.strictEqual(swapped.length, 1);
+assert.strictEqual(swapped[0].confidence, 'low');
+assert.match(swapped[0].reason, /inversés/i);
+ok('une inversion possible titre/artiste reste une proposition de faible confiance');
+
+fs.writeFileSync(path.join(musicDir, 'bytes-a.mp3'), Buffer.from('same synthetic audio'));
+fs.writeFileSync(path.join(musicDir, 'bytes-b.mp3'), Buffer.from('same synthetic audio'));
+const byteMatches = comparisons.findComparisons([
+  { id: 'x1', fileName: 'bytes-a.mp3', title: 'Un titre', artist: 'Alpha', duration: 180, size: 20 },
+  { id: 'x2', fileName: 'bytes-b.mp3', title: 'Autre fiche', artist: 'Beta', duration: 181, size: 20 },
+]);
+assert.strictEqual(byteMatches.length, 1);
+assert.strictEqual(byteMatches[0].exactFile, true);
+assert.strictEqual(byteMatches[0].confidence, 'exact');
+ok('les fichiers identiques en octets sont proposés même avec des fiches différentes');
 
 const keyForward = comparisons.decisionKey(['alpha-a.mp3', 'alpha-b.mp3']);
 const keyBackward = comparisons.decisionKey(['alpha-b.mp3', 'alpha-a.mp3']);

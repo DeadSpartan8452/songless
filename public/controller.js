@@ -655,12 +655,7 @@
       const speed = Number(playback.speed) || 1;
 
       const elapsed = isFirstPlay ? elapsedMusic() : 0;
-      const correction = window.SonglessAudioSync
-        ? window.SonglessAudioSync.playableContentOffset(
-          reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed,
-          fullDuration
-        ) : 0;
-      const remaining = fullDuration - elapsed - correction;
+      const remaining = fullDuration - elapsed;
       if (remaining <= 0 && isFirstPlay) {
         if (current.status === 'round' && !playback.reveal) {
           const loopDelay = Math.min(4.2, Math.max(2.2, 2.0 + fullDuration * 0.15));
@@ -671,7 +666,7 @@
         return stopPartyAudio('Extrait terminé. En attente de la révélation.');
       }
 
-      const position = Math.max(startOffset, startOffset + elapsed + correction);
+      const position = Math.max(startOffset, startOffset + elapsed);
       const playable = Math.min(Math.max(0.1, remaining), Math.max(0.1, partyAudio.duration - position));
       partyAudio.currentTime = position;
       partyAudio.play().then(() => {
@@ -712,12 +707,7 @@
         const fullDuration = Number(playback.duration) || 0.2;
         const speed = Number(playback.speed) || 1;
         const elapsed = isFirstPlay ? elapsedMusic() : 0;
-        const correction = window.SonglessAudioSync
-          ? window.SonglessAudioSync.playableContentOffset(
-            reverseAudioContext, readText('songless-audio-sync-trim-ms'), speed,
-            fullDuration
-          ) : 0;
-        const remaining = fullDuration - elapsed - correction;
+        const remaining = fullDuration - elapsed;
 
         if (remaining <= 0 && isFirstPlay) {
           if (party && state && state.status === 'round' && !playback.reveal) {
@@ -735,7 +725,7 @@
         reverseSource.playbackRate.value = speed;
         reverseSource.connect(reverseAudioContext.destination);
         const offset = Math.max(0,
-          reversed.duration - (Number(playback.offset) || 0) + elapsed + correction);
+          reversed.duration - (Number(playback.offset) || 0) + elapsed);
         const playable = Math.min(Math.max(0.1, remaining), Math.max(0.1, reversed.duration - offset));
         reverseSource.start(0, offset, playable);
         byId('audio-sync-status').innerText = '🔊 Lecture inversée synchronisée avec le PC.';

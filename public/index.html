@@ -224,10 +224,10 @@
                 <span class="time-display" id="time-max">0.2s</span>
               </div>
               <div class="audio-sync-adjustment">
-                <label for="audio-sync-trim">Compensation du retard sur cette sortie audio</label>
+                <label for="audio-sync-trim">Marge de diffusion sur cet appareil</label>
                 <input id="audio-sync-trim" type="range" min="0" max="250" step="10" value="0">
                 <output id="audio-sync-trim-value" for="audio-sync-trim">0 ms</output>
-                <small>Décale l’extrait dans Songless pour cette sortie. Le réglage interne de l’enceinte ne change pas.</small>
+                <small>Songless laisse la lecture ouverte pendant ce tampon avant d’arrêter le son et d’afficher le résultat. Cela ne change pas les réglages de l’enceinte.</small>
               </div>
 
               <p class="shortcut-hint">
@@ -1069,8 +1069,9 @@
               <span class="duplicate-review-count" id="duplicate-review-count">Non analysé</span>
             </div>
             <p class="download-hint">
-              Songless rapproche les fiches suspectes et vérifie les octets quand
-              c’est possible. Écoute les deux versions : rien n’est supprimé automatiquement.
+              Songless propose des ressemblances à partir des titres, artistes,
+              durées et fichiers. Écoute les deux versions : ta décision ne supprime
+              aucun fichier et peut être réexaminée.
             </p>
             <div class="duplicate-review-actions">
               <button class="cta-btn" id="duplicate-review-btn">
